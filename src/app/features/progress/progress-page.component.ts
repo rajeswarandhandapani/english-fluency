@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 import { Router } from '@angular/router';
 import { dayName } from '../../kit/dates';
-import { ALL_LESSONS, TAMIL_US_SWAPS, TOTAL_DAYS, WEEKS, WEEKLY_GOAL_MIN } from '../../core/data/plan';
+import { TOTAL_DAYS, TRACK_LIST, WEEKS, WEEKLY_GOAL_MIN } from '../../core/data/plan';
 import {
   fluencyHistory,
   planWeekDates,
@@ -63,7 +63,7 @@ const STATUS_WORD: Record<DayStatus, string> = {
         <div class="card-body p-3 gap-0.5">
           <span class="text-sm opacity-75">Phrases practiced</span>
           <b class="text-lg tabular-nums" data-testid="phrases-practiced">
-            {{ totals().phrases }} of {{ totalPhrases }}
+            {{ totals().phrases }} of {{ totalPhrases() }}
           </b>
         </div>
       </div>
@@ -167,7 +167,7 @@ export class ProgressPageComponent {
 
   readonly totalDays = TOTAL_DAYS;
   readonly weeklyGoalMin = WEEKLY_GOAL_MIN;
-  readonly totalPhrases = ALL_LESSONS.length * 2;
+  readonly totalPhrases = computed(() => this.store.activeTrack().lessons.length * 2);
 
   readonly startDate = computed(() => this.store.settings().startDate || this.store.today());
   readonly currentWeek = computed(() => Math.max(1, programWeek(this.store.today(), this.startDate())));
@@ -177,7 +177,7 @@ export class ProgressPageComponent {
   );
 
   readonly totals = computed(() =>
-    programTotals(this.store.days(), this.rows(), this.startDate()),
+    programTotals(this.store.days(), this.rows(), this.startDate(), this.store.activeTrack().id),
   );
 
   readonly streakInfo = computed(() => streaks(this.store.days(), this.store.today()));
@@ -220,11 +220,13 @@ export class ProgressPageComponent {
     for (const d of Object.values(this.store.days())) {
       for (const f of d.flags || []) counts[f] = (counts[f] || 0) + 1;
     }
+    const trackSwaps = this.store.activeTrack().swaps;
+    const allSwaps = TRACK_LIST.flatMap(t => t.swaps);
     return Object.entries(counts)
       .sort((a, b) => b[1] - a[1])
       .slice(0, 5)
       .map(([id, count]) => {
-        const swap = TAMIL_US_SWAPS.find(s => s.id === id);
+        const swap = trackSwaps.find(s => s.id === id) || allSwaps.find(s => s.id === id);
         return {
           id,
           count,

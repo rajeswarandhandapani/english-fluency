@@ -2,18 +2,25 @@
 // Lessons are split by phase into three files to keep authoring clean and fast to load.
 
 import type {
-  ClarityDrill, ConfidenceId, FrameworkItem, Lesson, PhaseInfo, PlanInfo, SwapItem,
+  ClarityDrill, ConfidenceId, FrameworkItem, Lesson, PhaseInfo, PlanInfo, SwapItem, TrackConfig, TrackId,
 } from '../models';
 import { PHASE1_LESSONS } from './lessons-p1';
 import { PHASE2_LESSONS } from './lessons-p2';
 import { PHASE3_LESSONS } from './lessons-p3';
+import {
+  HOME_CLARITY_DRILLS, HOME_FRAMEWORKS, HOME_PHASES, HOME_TAMIL_US_SWAPS, homeReviewPrompts,
+} from './home-data';
+import { HOME_PHASE1_LESSONS } from './home-lessons-p1';
+import { HOME_PHASE2_LESSONS } from './home-lessons-p2';
+import { HOME_PHASE3_LESSONS } from './home-lessons-p3';
 
 export const WEEKS = 12;
 export const SESSIONS_PER_WEEK = 6;
 export const TOTAL_DAYS = WEEKS * 7; // 84 days (6 practice days + 1 weekly story review per week)
 export const WEEKLY_GOAL_MIN = 150;
 export const DAILY_GOAL_OPTIONS = [20, 25, 30] as const;
-export const CHALLENGE_TIMERS = [90, 120, 180] as const;
+export const CHALLENGE_TIMERS = [60, 90, 120, 180] as const;
+export const DEFAULT_TRACK: TrackId = 'it-pro';
 
 export const PHASES: PhaseInfo[] = [
   {
@@ -350,42 +357,125 @@ export const FRAMEWORKS: FrameworkItem[] = [
 ];
 
 export const ALL_LESSONS: Lesson[] = [...PHASE1_LESSONS, ...PHASE2_LESSONS, ...PHASE3_LESSONS];
+export const HOME_LESSONS: Lesson[] = [...HOME_PHASE1_LESSONS, ...HOME_PHASE2_LESSONS, ...HOME_PHASE3_LESSONS];
 
-export const swapById = (id: string): SwapItem => TAMIL_US_SWAPS.find(s => s.id === id) || TAMIL_US_SWAPS[0];
-export const drillById = (id: string): ClarityDrill => CLARITY_DRILLS.find(d => d.id === id) || CLARITY_DRILLS[0];
+export const TRACKS: Record<TrackId, TrackConfig> = {
+  'it-pro': {
+    id: 'it-pro',
+    name: 'US IT Work & Life',
+    shortName: 'IT Work & Life',
+    tagline: 'Build crisp American listening and confident storytelling in 20–30 minutes a day—for both US IT work and everyday life.',
+    setupStep2: '2. Phrase Upgrade (6m): 1 US work idiom + 1 casual phrasal verb + clarity drill.',
+    setupStep4: '4. Speak & Record (7m): 2-minute BLUF/PREP story with local voice recording.',
+    primaryCategory: 'Work',
+    secondaryCategory: 'Casual',
+    primaryUpgradeLabel: 'Work Upgrade',
+    secondaryUpgradeLabel: 'Casual Everyday',
+    refCategories: ['All', 'Work', 'Casual'],
+    refSearchPlaceholder: 'Search Tamil-to-US swaps, e.g. doubt, prepone, only...',
+    defaultRate: 1.0,
+    defaultChallengeSec: 120,
+    winPlaceholder: 'e.g., Used BLUF cleanly in morning standup',
+    voiceSampleText: 'Let\'s do a quick sanity check so we stay on the same page.',
+    weekStoryInstruction: 'Tell one continuous 3-minute story about your real week (work wins, tricky moments, and weekend life) using 4–6 phrases above.',
+    aiCoachIntro: 'I am a South Indian (Tamil-medium background) senior IT engineer living in the US.',
+    aiCoachRoleLabel: 'native American senior engineer/friend',
+    phases: PHASES,
+    swaps: TAMIL_US_SWAPS,
+    drills: CLARITY_DRILLS,
+    frameworks: FRAMEWORKS,
+    lessons: ALL_LESSONS,
+    reviewPrompts: lessons => [
+      `Walk through a real win or blocker from work this week using "${lessons[0].pro.phrase}" and "${lessons[2].pro.phrase}".`,
+      `Tell a 60-second story about your weekend or family using "${lessons[1].casual.phrase}" and "${lessons[4].casual.phrase}".`,
+      `Give a crisp 60-second BLUF pushback on a rushed deadline using "${lessons[3].pro.phrase}" and "${lessons[5].casual.phrase}".`,
+    ],
+  },
+  'everyday-home': {
+    id: 'everyday-home',
+    name: 'US Everyday Foundations (Home & Family)',
+    shortName: 'Everyday Foundations',
+    tagline: 'Build clear, natural everyday American English for errands, school, doctors, neighbors, and family life—fixing common South Indian basics like "last year" instead of "before year".',
+    setupStep2: '2. Phrase Upgrade (6m): 2 simple everyday US phrases + basic grammar/time swap + clarity drill.',
+    setupStep4: '4. Speak & Record (7m): 1-minute guided everyday story with local voice recording.',
+    primaryCategory: 'Daily Life',
+    secondaryCategory: 'Social',
+    primaryUpgradeLabel: 'Everyday Essential',
+    secondaryUpgradeLabel: 'Warm & Social',
+    refCategories: ['All', 'Grammar & Time', 'Daily Life'],
+    refSearchPlaceholder: 'Search swaps, e.g. before year, didn\'t went, fridge...',
+    defaultRate: 0.85,
+    defaultChallengeSec: 60,
+    winPlaceholder: 'e.g., Said "last year" clearly and asked a question at school pickup',
+    voiceSampleText: 'Hi! Could you help me find where the almond milk is? Thank you so much.',
+    weekStoryInstruction: 'Tell one relaxed 2–3 minute story about your real week (home, family, errands, or friends) using 4–6 phrases above.',
+    aiCoachIntro: 'I am a South Indian (Tamil-medium background) homemaker living in the US working on clear, natural everyday American English.',
+    aiCoachRoleLabel: 'warm, natural native American friend/neighbor',
+    phases: HOME_PHASES,
+    swaps: HOME_TAMIL_US_SWAPS,
+    drills: HOME_CLARITY_DRILLS,
+    frameworks: HOME_FRAMEWORKS,
+    lessons: HOME_LESSONS,
+    reviewPrompts: homeReviewPrompts,
+  },
+};
+
+export const TRACK_LIST: TrackConfig[] = [TRACKS['it-pro'], TRACKS['everyday-home']];
+
+export function isTrackId(value: unknown): value is TrackId {
+  return value === 'it-pro' || value === 'everyday-home';
+}
+
+export function getTrack(track?: TrackId | null): TrackConfig {
+  return track && isTrackId(track) ? TRACKS[track] : TRACKS[DEFAULT_TRACK];
+}
+
+export const ALL_TRACK_PHRASES: string[] = TRACK_LIST.flatMap(t =>
+  t.lessons.flatMap(l => [l.pro.phrase, l.casual.phrase]),
+);
+
+export const swapById = (id: string, track: TrackId = DEFAULT_TRACK): SwapItem => {
+  const list = getTrack(track).swaps;
+  return list.find(s => s.id === id)
+    || TRACK_LIST.flatMap(t => t.swaps).find(s => s.id === id)
+    || list[0];
+};
+
+export const drillById = (id: string, track: TrackId = DEFAULT_TRACK): ClarityDrill => {
+  const list = getTrack(track).drills;
+  return list.find(d => d.id === id) || list[0];
+};
 
 export function youglishUrl(phrase: string): string {
   return `https://youglish.com/pronounce/${encodeURIComponent(phrase)}/english/us`;
 }
 
-export function phaseOf(week: number): PhaseInfo {
+export function phaseOf(week: number, track: TrackId = DEFAULT_TRACK): PhaseInfo {
+  const phases = getTrack(track).phases;
   const w = Math.max(1, Math.min(WEEKS, week));
-  return PHASES.find(p => w >= p.weeks[0] && w <= p.weeks[1]) || PHASES[PHASES.length - 1];
+  return phases.find(p => w >= p.weeks[0] && w <= p.weeks[1]) || phases[phases.length - 1];
 }
 
 /**
  * Maps a 1..84 plan day to either a Practice Day (Days 1..6 of each week)
  * or a Weekly Story Review Day (Day 7, 14, ..., 84).
  */
-export function lessonForDay(dayNumber: number): PlanInfo {
+export function lessonForDay(dayNumber: number, track: TrackId = DEFAULT_TRACK): PlanInfo {
+  const cfg = getTrack(track);
   const clamped = ((Math.max(1, dayNumber) - 1) % TOTAL_DAYS) + 1;
   const week = Math.floor((clamped - 1) / 7) + 1;
   const dayInWeek = ((clamped - 1) % 7) + 1;
   if (dayInWeek === 7) {
     const startIdx = (week - 1) * SESSIONS_PER_WEEK;
-    const lessons = ALL_LESSONS.slice(startIdx, startIdx + SESSIONS_PER_WEEK);
+    const lessons = cfg.lessons.slice(startIdx, startIdx + SESSIONS_PER_WEEK);
     return {
       kind: 'review',
       dayNumber: clamped,
       week,
       dayInWeek,
-      phase: phaseOf(week),
+      phase: phaseOf(week, cfg.id),
       lessons,
-      prompts: [
-        `Walk through a real win or blocker from work this week using "${lessons[0].pro.phrase}" and "${lessons[2].pro.phrase}".`,
-        `Tell a 60-second story about your weekend or family using "${lessons[1].casual.phrase}" and "${lessons[4].casual.phrase}".`,
-        `Give a crisp 60-second BLUF pushback on a rushed deadline using "${lessons[3].pro.phrase}" and "${lessons[5].casual.phrase}".`,
-      ],
+      prompts: cfg.reviewPrompts(lessons),
     };
   }
   const index = (week - 1) * SESSIONS_PER_WEEK + (dayInWeek - 1);
@@ -394,7 +484,7 @@ export function lessonForDay(dayNumber: number): PlanInfo {
     dayNumber: clamped,
     week,
     dayInWeek,
-    phase: phaseOf(week),
-    lesson: ALL_LESSONS[index],
+    phase: phaseOf(week, cfg.id),
+    lesson: cfg.lessons[index],
   };
 }

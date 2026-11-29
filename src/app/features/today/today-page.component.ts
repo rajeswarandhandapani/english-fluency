@@ -80,8 +80,8 @@ import { WeekStripComponent } from './week-strip.component';
                 </span>
               </div>
               <div class="flex flex-wrap gap-2">
-                <span class="badge badge-primary badge-soft font-semibold">Work: {{ info.lesson.pro.phrase }}</span>
-                <span class="badge badge-secondary badge-soft font-semibold">Casual: {{ info.lesson.casual.phrase }}</span>
+                <span class="badge badge-primary badge-soft font-semibold">{{ store.activeTrack().primaryCategory }}: {{ info.lesson.pro.phrase }}</span>
+                <span class="badge badge-secondary badge-soft font-semibold">{{ store.activeTrack().secondaryCategory }}: {{ info.lesson.casual.phrase }}</span>
               </div>
             </div>
           </section>
@@ -277,7 +277,7 @@ import { WeekStripComponent } from './week-strip.component';
                         [attr.aria-label]="'Feels natural: ' + l.pro.phrase"
                         (change)="toggleMastered(l.pro.phrase, $event)"
                       />
-                      <span class="badge badge-primary badge-soft text-xs font-semibold">Work</span>
+                      <span class="badge badge-primary badge-soft text-xs font-semibold">{{ store.activeTrack().primaryCategory }}</span>
                       <strong class="text-sm">{{ l.pro.phrase }}</strong>
                     </label>
                     <button
@@ -299,7 +299,7 @@ import { WeekStripComponent } from './week-strip.component';
                         [attr.aria-label]="'Feels natural: ' + l.casual.phrase"
                         (change)="toggleMastered(l.casual.phrase, $event)"
                       />
-                      <span class="badge badge-secondary badge-soft text-xs font-semibold">Casual</span>
+                      <span class="badge badge-secondary badge-soft text-xs font-semibold">{{ store.activeTrack().secondaryCategory }}</span>
                       <strong class="text-sm">{{ l.casual.phrase }}</strong>
                     </label>
                     <button
@@ -361,7 +361,7 @@ import { WeekStripComponent } from './week-strip.component';
 
             <div class="border-t border-base-300 px-4 pb-4 pt-3.5 flex flex-col gap-3">
               <p class="text-sm">
-                Tell one continuous 3-minute story about your real week (work wins, tricky moments, and weekend life) using 4–6 phrases above.
+                {{ store.activeTrack().weekStoryInstruction }}
               </p>
               <div class="flex">
                 <button
@@ -501,7 +501,7 @@ export class TodayPageComponent {
   readonly planInfo = computed(() => {
     const start = this.store.settings().startDate || this.store.today();
     const num = planDayFor(this.date(), start);
-    return lessonForDay(num);
+    return lessonForDay(num, this.store.activeTrack().id);
   });
 
   readonly day = computed(() => this.store.dayFor(this.date()));

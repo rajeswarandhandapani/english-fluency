@@ -1,9 +1,10 @@
 // IndexedDB state store and reactive Signals for English Fluency.
 // Preserves exact DB name ('english-fluency', v1) and stores ('days', 'recordings', 'kv').
 
-import { DestroyRef, Injectable, inject, signal } from '@angular/core';
+import { DestroyRef, Injectable, computed, inject, signal } from '@angular/core';
 import { createDb, requestPersist } from '../../kit/idb';
 import { ToastService } from '../../kit/toast.service';
+import { DEFAULT_TRACK, getTrack } from '../data/plan';
 import { DEFAULT_REMINDER, isEmptyDay, localToday } from '../logic/logic';
 import type {
   DayLog,
@@ -14,6 +15,7 @@ import type {
 } from '../models';
 
 export const defaultSettings = (): Settings => ({
+  track: DEFAULT_TRACK,
   startDate: null,
   dailyGoal: 25,
   challengeSec: 120,
@@ -45,11 +47,12 @@ export class FluencyStoreService {
   readonly selectedDate = signal(localToday());
   readonly days = signal<Record<string, DayLog>>({});
   readonly settings = signal<Settings>(defaultSettings());
+  readonly activeTrack = computed(() => getTrack(this.settings().track));
   readonly recMeta = signal<RecordingMeta[]>([]);
   readonly recUrls = signal<Record<string, string>>({});
   readonly rolePlay = signal(false);
   readonly refSearch = signal('');
-  readonly refCategory = signal<'All' | 'Work' | 'Casual'>('All');
+  readonly refCategory = signal<string>('All');
 
   private openStepsMap: Record<string, Record<string, boolean>> = {};
   private recLoading: Record<string, boolean> = {};
@@ -145,8 +148,12 @@ export class FluencyStoreService {
   }
 
   async updateSettings(patch: Partial<Settings>): Promise<void> {
+    const prevTrack = this.settings().track;
     const next = { ...this.settings(), ...patch };
     this.settings.set(next);
+    if (patch.track && patch.track !== prevTrack) {
+      this.refCategory.set('All');
+    }
     await this.db.setKv('settings', next);
   }
 

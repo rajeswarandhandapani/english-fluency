@@ -37,7 +37,7 @@ export class ReminderService {
     })) return;
 
     this.store.lastReminder = today;
-    const info = reminderFor(today, settings.startDate);
+    const info = reminderFor(today, settings.startDate, settings.track);
     if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
       try {
         new Notification(info.title, { body: info.body });

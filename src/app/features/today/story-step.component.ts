@@ -61,8 +61,8 @@ function splitConnectors(text: string, connectors: string[] = []): StorySegment[
               <div class="flex items-center gap-2 flex-wrap">
                 <span
                   class="badge badge-soft text-xs font-semibold"
-                  [class.badge-primary]="st.kind === 'Work'"
-                  [class.badge-secondary]="st.kind !== 'Work'"
+                  [class.badge-primary]="st.kind === store.activeTrack().primaryCategory"
+                  [class.badge-secondary]="st.kind !== store.activeTrack().primaryCategory"
                 >
                   {{ st.kind }}
                 </span>

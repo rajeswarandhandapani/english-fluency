@@ -181,13 +181,16 @@ export class ShadowStepComponent {
   readonly speakText = output<{ text: string; rateOffset: number }>();
 
   readonly done = computed(() => this.day().steps?.shadow === true);
-  readonly swap = computed(() => swapById(this.lesson().swapId));
-  readonly drill = computed(() => drillById(this.lesson().drillId));
+  readonly swap = computed(() => swapById(this.lesson().swapId, this.store.activeTrack().id));
+  readonly drill = computed(() => drillById(this.lesson().drillId, this.store.activeTrack().id));
 
-  readonly phraseCards = computed<Array<{ kind: PhraseKind; label: string; data: PhraseItem }>>(() => [
-    { kind: 'pro', label: 'Work Upgrade', data: this.lesson().pro },
-    { kind: 'casual', label: 'Casual Everyday', data: this.lesson().casual },
-  ]);
+  readonly phraseCards = computed<Array<{ kind: PhraseKind; label: string; data: PhraseItem }>>(() => {
+    const t = this.store.activeTrack();
+    return [
+      { kind: 'pro', label: t.primaryUpgradeLabel, data: this.lesson().pro },
+      { kind: 'casual', label: t.secondaryUpgradeLabel, data: this.lesson().casual },
+    ];
+  });
 
   onToggle(event: Event): void {
     this.stepToggled.emit((event.target as HTMLDetailsElement).open);

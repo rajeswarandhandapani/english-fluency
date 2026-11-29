@@ -2,7 +2,8 @@
 // target phrase usage detection (with inflections & separable phrasal verbs),
 // and AI coach prompt generation. No DOM or network access.
 
-import type { HabitFlag, TargetHit, TranscriptAnalysis } from '../models';
+import { DEFAULT_TRACK, getTrack } from '../data/plan';
+import type { HabitFlag, TargetHit, TrackId, TranscriptAnalysis } from '../models';
 
 interface HabitRule {
   id: string;
@@ -12,6 +13,66 @@ interface HabitRule {
 }
 
 const HABIT_RULES: HabitRule[] = [
+  {
+    id: 'before-year',
+    label: '"Before year / before [time]" phrasing',
+    re: /\bbefore\s+(?:(?:the\s+)?(?:year|month|week|weekend)|(?:a\s+)?(?:few|some|couple(?:\s+of)?|\d+|one|two|three|four|five|six|seven|eight|nine|ten)\s+(?:days?|weeks?|months?|years?))\b/gi,
+    suggestion: 'Use "last year", "the previous year", or "...ago" (e.g., "two days ago") instead of "before...".',
+  },
+  {
+    id: 'next-to-next',
+    label: '"Next to next [time]" phrasing',
+    re: /\bnext\s+to\s+next\s+(?:week|weekend|month|year|monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b/gi,
+    suggestion: 'Say "the week after next" or "two weeks from now" instead of "next to next".',
+  },
+  {
+    id: 'didnt-past',
+    label: 'Double past after "did / didn\'t"',
+    re: /\b(?:didn't|did\s+not)\s+(?:went|came|saw|ate|bought|told|gave|took|had|knew|got|made|said|found|left|kept|slept|felt|met|drove|spoke|wrote)\b|\bdid\s+(?:you|he|she|we|they|i)\s+(?:went|came|saw|ate|bought|told|gave|took|had|knew|got)\b/gi,
+    suggestion: 'Use the base verb after "did / didn\'t": "I didn\'t go", "He didn\'t come", "Did you see?".',
+  },
+  {
+    id: 'since-duration',
+    label: '"Since" used with a duration',
+    re: /\bsince\s+(?:a\s+long\s+time|(?:a\s+)?(?:few|many|several|couple(?:\s+of)?|\d+|one|two|three|four|five|six|seven|eight|nine|ten)\s+(?:days?|weeks?|months?|years?))\b/gi,
+    suggestion: 'Use "for" with a length of time ("for three years", "for a long time") and "since" with a start point ("since 2022").',
+  },
+  {
+    id: 'going-to-home',
+    label: 'Extra "to" before "home"',
+    re: /\b(?:go|goes|going|went|come|comes|coming|came|head|heading|headed|get|getting|got|back)\s+to\s+home\b/gi,
+    suggestion: 'Drop "to" before "home": say "going home", "heading home", or "got home".',
+  },
+  {
+    id: 'tell-to',
+    label: 'Extra "to" after "tell / ask"',
+    re: /\b(?:tell|tells|telling|told|ask|asks|asking|asked)\s+to\s+(?:me|him|her|us|them|you|my|the)\b/gi,
+    suggestion: 'Drop "to" after tell/ask: say "tell him", "told my husband", or "ask the teacher".',
+  },
+  {
+    id: 'more-better',
+    label: 'Double comparison ("more better / cheaper")',
+    re: /\bmore\s+(?:better|worse|cheaper|easier|bigger|smaller|faster|slower|nicer|warmer|colder|softer|harder|closer|earlier|later)\b/gi,
+    suggestion: 'Use "much" or "a lot" instead of "more": "much better", "a lot cheaper", "much easier".',
+  },
+  {
+    id: 'keep-put',
+    label: '"Keep" instead of "put" (placing an item)',
+    re: /\b(?:keep|kept|keeping)\s+(?:it|this|that|them|the\s+\w+)\s+(?:in|into|inside|on|onto)\s+the\s+(?:fridge|refrigerator|freezer|table|counter|sink|bag|car|shelf|desk)\b/gi,
+    suggestion: 'Use "put" when placing something down: "put the milk in the fridge", "put the bag on the counter".',
+  },
+  {
+    id: 'off-on-light',
+    label: '"Off / close / open" for lights & appliances',
+    re: /\b(?:off|on|close|open)\s+the\s+(?:light|lights|fan|fans|tv|television|stove|ac|heater|lamp|switch|radio)\b/gi,
+    suggestion: 'Use "turn off" or "turn on" for lights and appliances: "turn off the light", "turn on the fan".',
+  },
+  {
+    id: 'head-bath-take-food',
+    label: '"Head bath" / "take [meal]" phrasing',
+    re: /\bhead\s+bath\b|\b(?:take|took|taking)\s+(?:my|your|our|his|her|their)?\s*(?:breakfast|lunch|dinner|tea|coffee|tiffin)\b/gi,
+    suggestion: 'Say "wash my hair" (instead of "head bath") and "have/eat lunch" (instead of "take lunch").',
+  },
   {
     id: 'have-a-doubt',
     label: '"Have a doubt" phrasing',
@@ -40,7 +101,7 @@ const HABIT_RULES: HabitRule[] = [
     id: 'return-back',
     label: '"Return back" redundancy',
     re: /\breturn(?:ed|ing|s)?\s+back\b/gi,
-    suggestion: 'Use "be back" or "head back" ("return" already includes back).',
+    suggestion: 'Use "be back" or "return this" ("return" already includes back).',
   },
   {
     id: 'prepone',
@@ -51,8 +112,8 @@ const HABIT_RULES: HabitRule[] = [
   {
     id: 'stative-ing',
     label: 'Stative verb with "-ing"',
-    re: /\b(?:am|is|are|was|were|'m|'re|'s)\s+(?:having\s+(?:a\s+doubt|a\s+meeting|a\s+call|a\s+question|a\s+plan|an?\s+idea|time|work|experience)|knowing|understanding|wanting|needing|believing|owning)\b/gi,
-    suggestion: 'Use simple tense for states/meetings: "I have a meeting", "I know", "I had a question".',
+    re: /\b(?:am|is|are|was|were|'m|'re|'s)\s+(?:having\s+(?:a\s+doubt|a\s+meeting|a\s+call|a\s+question|a\s+plan|an?\s+idea|time|work|experience|a?\s*fever|a?\s*cold|a?\s*headache|a?\s*cough|pain)|knowing|understanding|wanting|needing|believing|owning)\b/gi,
+    suggestion: 'Use simple tense for states/health/meetings: "I have a fever", "I have a meeting", "I know".',
   },
   {
     id: 'myself-intro',
@@ -64,7 +125,7 @@ const HABIT_RULES: HabitRule[] = [
     id: 'do-the-needful',
     label: '"Do the needful"',
     re: /\bdo\s+the\s+needful\b/gi,
-    suggestion: 'State the exact ask: "Could you approve this PR?" or "Mind restarting the pod?"',
+    suggestion: 'State the exact ask: "Could you take a look at this?" or "Could you help fix this?"',
   },
   {
     id: 'kindly',
@@ -76,7 +137,7 @@ const HABIT_RULES: HabitRule[] = [
     id: 'discuss-about',
     label: '"Discuss about"',
     re: /\bdiscuss(?:ed|ing|es)?\s+about\b/gi,
-    suggestion: 'Drop "about" after discuss ("let\'s discuss the API") or say "talk about".',
+    suggestion: 'Drop "about" after discuss ("let\'s discuss it") or say "talk about".',
   },
   {
     id: 'explain-me',
@@ -107,6 +168,36 @@ const HABIT_RULES: HabitRule[] = [
     label: '"Today/Yesterday morning"',
     re: /\b(?:today|yesterday|tomorrow)\s+(?:morning|afternoon|evening|night)\b/gi,
     suggestion: 'Use "this morning", "last night", or "tomorrow night".',
+  },
+  {
+    id: 'out-of-station',
+    label: '"Out of station" phrasing',
+    re: /\bout\s+of\s+station\b/gi,
+    suggestion: 'Say "out of town" or "away for the weekend" in US English.',
+  },
+  {
+    id: 'shift-house',
+    label: '"Shift house" phrasing',
+    re: /\bshift(?:ed|ing|s)?\s+(?:house|home|to\s+a\s+new\s+(?:house|home|apartment|place))\b/gi,
+    suggestion: 'Say "moving" or "moved to a new place" instead of "shifting".',
+  },
+  {
+    id: 'give-an-exam',
+    label: '"Give a test / exam" for students',
+    re: /\b(?:give|gave|giving)\s+(?:an?\s+|his\s+|her\s+|my\s+)?(?:exam|test|quiz)\b/gi,
+    suggestion: 'Students "take" a test/exam ("My son is taking a math test today").',
+  },
+  {
+    id: 'cousin-brother',
+    label: '"Cousin brother / sister"',
+    re: /\bcousin\s+(?:brother|sister)s?\b/gi,
+    suggestion: 'Just say "my cousin" (or "my cousin [Name]")—no "brother/sister" needed.',
+  },
+  {
+    id: 'good-name',
+    label: '"Good name" greeting',
+    re: /\bgood\s+name\b/gi,
+    suggestion: 'Say "Sorry, I didn\'t catch your name" or "What\'s your name?"',
   },
 ];
 
@@ -304,6 +395,7 @@ export function buildAiCoachPrompt({
   challengeTitle,
   transcript,
   flags = [],
+  track = DEFAULT_TRACK,
 }: {
   dayNumber: number;
   topic: string;
@@ -312,14 +404,20 @@ export function buildAiCoachPrompt({
   challengeTitle?: string;
   transcript: string;
   flags?: HabitFlag[];
+  track?: TrackId;
 }): string {
+  const cfg = getTrack(track);
   const flagNote = flags.length
     ? `\nOffline habit checker spotted: ${flags.map(f => f.label).join(', ')}.`
     : '';
+  const rewriteDuration = cfg.id === 'everyday-home' ? '60-second' : '90-second';
+  const grammarNote = cfg.id === 'everyday-home'
+    ? '1. Simple, encouraging fixes for time/grammar slips (like "before year" -> "last year", missing a/an/the, or past-tense slips like "didn\'t went" -> "didn\'t go").'
+    : '1. Missing articles (a/an/the), tense slips (like unnecessary -ing), or Indian-to-US phrasing tweaks.';
   return [
-    `I am a South Indian (Tamil-medium background) senior IT engineer living in the US.`,
+    cfg.aiCoachIntro,
     `Please review my spoken Day ${dayNumber} story (${topic}${challengeTitle ? ` — ${challengeTitle}` : ''}).`,
-    `Target phrases: "${proPhrase}" (work) and "${casualPhrase}" (casual).${flagNote}`,
+    `Target phrases: "${proPhrase}" (${cfg.primaryCategory.toLowerCase()}) and "${casualPhrase}" (${cfg.secondaryCategory.toLowerCase()}).${flagNote}`,
     ``,
     `My raw spoken transcript:`,
     `"""`,
@@ -327,8 +425,8 @@ export function buildAiCoachPrompt({
     `"""`,
     ``,
     `Please give me:`,
-    `1. Missing articles (a/an/the), tense slips (like unnecessary -ing), or Indian-to-US phrasing tweaks.`,
-    `2. Side-by-side "What I said" -> "How a native American senior engineer/friend would say it" for my top 3 sentences.`,
-    `3. A crisp, natural 90-second rewrite I can shadow out loud twice.`,
+    grammarNote,
+    `2. Side-by-side "What I said" -> "How a ${cfg.aiCoachRoleLabel} would say it" for my top 3 sentences.`,
+    `3. A crisp, natural ${rewriteDuration} rewrite I can shadow out loud twice.`,
   ].join('\n');
 }

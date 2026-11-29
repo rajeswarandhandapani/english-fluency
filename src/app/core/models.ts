@@ -10,11 +10,12 @@ export type StepId =
   | 'impromptu'
   | 'reflect';
 
+export type TrackId = 'it-pro' | 'everyday-home';
 export type DayKind = 'practice' | 'review';
 export type DayStatus = 'full' | 'review' | 'partial' | 'missed' | 'future' | 'open';
 export type ConfidenceId = 'rough' | 'steady' | 'smooth';
 export type PhraseKind = 'pro' | 'casual';
-export type SwapCategory = 'Work' | 'Casual';
+export type SwapCategory = string;
 
 export interface StepsMap {
   listen?: boolean;
@@ -162,6 +163,7 @@ export interface ReminderSettings {
 }
 
 export interface Settings {
+  track?: TrackId;
   startDate: string | null;
   dailyGoal: number;
   challengeSec: number;
@@ -242,3 +244,31 @@ export interface ReviewPlanInfo {
 }
 
 export type PlanInfo = PracticePlanInfo | ReviewPlanInfo;
+
+export interface TrackConfig {
+  id: TrackId;
+  name: string;
+  shortName: string;
+  tagline: string;
+  setupStep2: string;
+  setupStep4: string;
+  primaryCategory: string;
+  secondaryCategory: string;
+  primaryUpgradeLabel: string;
+  secondaryUpgradeLabel: string;
+  refCategories: string[];
+  refSearchPlaceholder: string;
+  defaultRate: number;
+  defaultChallengeSec: number;
+  winPlaceholder: string;
+  voiceSampleText: string;
+  weekStoryInstruction: string;
+  aiCoachIntro: string;
+  aiCoachRoleLabel: string;
+  phases: PhaseInfo[];
+  swaps: SwapItem[];
+  drills: ClarityDrill[];
+  frameworks: FrameworkItem[];
+  lessons: Lesson[];
+  reviewPrompts: (lessons: Lesson[]) => string[];
+}

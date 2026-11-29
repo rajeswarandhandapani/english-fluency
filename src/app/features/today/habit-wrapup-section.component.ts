@@ -83,7 +83,7 @@ import { FluencyStoreService } from '../../core/services/fluency-store.service';
         <input
           type="text"
           class="input input-bordered w-full bg-base-100"
-          placeholder="e.g., Used BLUF cleanly in morning standup"
+          [placeholder]="store.activeTrack().winPlaceholder"
           aria-label="Win of the day"
           [value]="day().win || ''"
           (input)="onWinInput($event)"
@@ -157,6 +157,7 @@ export class HabitWrapupSectionComponent {
       challengeTitle: les ? les.challenge.title : 'Weekly Story Integration',
       transcript: this.day().transcript || '',
       flags: this.analysis().flags,
+      track: this.store.activeTrack().id,
     });
     const ok = await copyText(prompt);
     this.toast.show(ok ? 'AI Coach prompt copied! Paste into any AI chat for feedback.' : 'Could not copy to clipboard.');

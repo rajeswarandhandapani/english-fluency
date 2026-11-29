@@ -1,6 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 import { ToastService } from '../../kit/toast.service';
-import { ALL_LESSONS, CLARITY_DRILLS, FRAMEWORKS, PHASES, TAMIL_US_SWAPS } from '../../core/data/plan';
 import { FluencyStoreService } from '../../core/services/fluency-store.service';
 import { SpeechService } from '../../core/services/speech.service';
 
@@ -18,14 +17,14 @@ import { SpeechService } from '../../core/services/speech.service';
         <input
           type="search"
           class="input input-bordered w-full"
-          placeholder="Search Tamil-to-US swaps, e.g. doubt, prepone, only..."
+          [placeholder]="store.activeTrack().refSearchPlaceholder"
           aria-label="Search upgrades, idioms, or drills"
           [value]="store.refSearch()"
           (input)="onSearch($event)"
         />
 
         <div class="flex flex-wrap gap-2">
-          @for (cat of categories; track cat) {
+          @for (cat of categories(); track cat) {
             <button
               type="button"
               class="btn btn-sm"
@@ -51,8 +50,8 @@ import { SpeechService } from '../../core/services/speech.service';
                 <div class="flex items-center justify-between gap-2">
                   <span
                     class="badge badge-soft text-xs font-semibold"
-                    [class.badge-primary]="s.category === 'Work'"
-                    [class.badge-secondary]="s.category !== 'Work'"
+                    [class.badge-primary]="s.category === primarySwapCategory()"
+                    [class.badge-secondary]="s.category !== primarySwapCategory()"
                   >
                     {{ s.category }}
                   </span>
@@ -79,7 +78,7 @@ import { SpeechService } from '../../core/services/speech.service';
     <section class="card bg-base-100 border border-base-300 shadow-xs">
       <div class="card-body p-4 gap-3">
         <h2 class="text-base font-bold">4 Physical Clarity Drills</h2>
-        @for (d of drills; track d.id) {
+        @for (d of drills(); track d.id) {
           <div class="rounded-box bg-base-200 border border-base-300 p-3 flex flex-col gap-2 text-sm">
             <strong>{{ d.title }}</strong>
             <p class="text-xs opacity-75">{{ d.why }}</p>
@@ -103,7 +102,7 @@ import { SpeechService } from '../../core/services/speech.service';
     <section class="card bg-base-100 border border-base-300 shadow-xs">
       <div class="card-body p-4 gap-3">
         <h2 class="text-base font-bold">Speaking Frameworks</h2>
-        @for (f of frameworks; track f.id) {
+        @for (f of frameworks(); track f.id) {
           <div class="rounded-box bg-base-200 border border-base-300 p-3 flex flex-col gap-1.5 text-sm">
             <strong>{{ f.name }}</strong>
             <span class="text-xs opacity-75">Best for: {{ f.when }}</span>
@@ -121,7 +120,7 @@ import { SpeechService } from '../../core/services/speech.service';
 
     <h2 class="text-base font-bold">12-Week Curriculum Index</h2>
 
-    @for (phase of phaseGroups; track phase.id) {
+    @for (phase of phaseGroups(); track phase.id) {
       <details class="card bg-base-100 border border-base-300 shadow-xs step-card overflow-hidden" [open]="phase.id === 1">
         <summary class="flex items-center justify-between gap-2 px-4 py-3.5 min-h-[52px]">
           <span class="font-bold text-sm">
@@ -159,25 +158,29 @@ export class ReferencePageComponent {
   private readonly speech = inject(SpeechService);
   private readonly toast = inject(ToastService);
 
-  readonly categories: Array<'All' | 'Work' | 'Casual'> = ['All', 'Work', 'Casual'];
-  readonly drills = CLARITY_DRILLS;
-  readonly frameworks = FRAMEWORKS;
+  readonly categories = computed(() => this.store.activeTrack().refCategories);
+  readonly primarySwapCategory = computed(() => this.store.activeTrack().refCategories[1] || 'Work');
+  readonly drills = computed(() => this.store.activeTrack().drills);
+  readonly frameworks = computed(() => this.store.activeTrack().frameworks);
 
-  readonly phaseGroups = PHASES.map((phase, pIdx) => {
-    const startIdx = pIdx * 24;
-    const lessons = ALL_LESSONS.slice(startIdx, startIdx + 24).map((lesson, idx) => {
-      const absIdx = startIdx + idx;
-      const week = Math.floor(absIdx / 6) + 1;
-      const dayInWeek = (absIdx % 6) + 1;
-      return { lesson, planDay: (week - 1) * 7 + dayInWeek };
+  readonly phaseGroups = computed(() => {
+    const track = this.store.activeTrack();
+    return track.phases.map((phase, pIdx) => {
+      const startIdx = pIdx * 24;
+      const lessons = track.lessons.slice(startIdx, startIdx + 24).map((lesson, idx) => {
+        const absIdx = startIdx + idx;
+        const week = Math.floor(absIdx / 6) + 1;
+        const dayInWeek = (absIdx % 6) + 1;
+        return { lesson, planDay: (week - 1) * 7 + dayInWeek };
+      });
+      return { ...phase, lessons };
     });
-    return { ...phase, lessons };
   });
 
   readonly filteredSwaps = computed(() => {
     const q = this.store.refSearch().trim().toLowerCase();
     const cat = this.store.refCategory();
-    return TAMIL_US_SWAPS.filter(s => {
+    return this.store.activeTrack().swaps.filter(s => {
       if (cat !== 'All' && s.category !== cat) return false;
       if (!q) return true;
       return [s.habit, s.why, s.example, ...s.natural].some(t => t.toLowerCase().includes(q));

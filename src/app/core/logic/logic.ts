@@ -2,8 +2,8 @@
 // No DOM or Angular runtime dependencies so unit tests run directly under Node.
 
 import {
-  ALL_LESSONS, CHALLENGE_TIMERS, CONFIDENCE_LEVELS, DAILY_GOAL_OPTIONS,
-  TOTAL_DAYS, WEEKS, WEEKLY_GOAL_MIN, lessonForDay,
+  ALL_TRACK_PHRASES, CHALLENGE_TIMERS, CONFIDENCE_LEVELS, DAILY_GOAL_OPTIONS,
+  DEFAULT_TRACK, TOTAL_DAYS, WEEKS, WEEKLY_GOAL_MIN, isTrackId, lessonForDay,
 } from '../data/plan';
 import {
   addDays, daysBetween, fromIso, localToday, mondayOf, toIso, weekDates, weekdayOf,
@@ -11,7 +11,7 @@ import {
 import { makeCalendar as kitMakeCalendar, reminderDue as kitReminderDue } from '../../kit/ics';
 import type {
   ConfidenceId, DayKind, DayLog, DayStatus, DictationDiff, DictationEntry, DictationToken,
-  FluencyPoint, ReminderSettings, Settings, StepId, StepsMap, WeekRow,
+  FluencyPoint, ReminderSettings, Settings, StepId, StepsMap, TrackId, WeekRow,
 } from '../models';
 
 export { toIso, fromIso, localToday, addDays, weekdayOf, mondayOf, daysBetween, weekDates };
@@ -135,12 +135,13 @@ export function programTotals(
   days: Record<string, DayLog>,
   rows: WeekRow[],
   startDate: string,
+  track: TrackId = DEFAULT_TRACK,
 ): { sessions: number; minutes: number; goalWeeks: number; phrases: number } {
   const activeDates = Object.keys(days).filter(d => !isEmptyDay(days[d]));
   const phrasesSet = new Set<string>();
   for (const iso of activeDates) {
     const d = days[iso];
-    const p = lessonForDay(planDayFor(iso, startDate));
+    const p = lessonForDay(planDayFor(iso, startDate), track);
     if (p.kind === 'practice' && (stepsDone(d, 'practice') >= 2 || (d?.minutes ?? 0) >= 10 || (d?.transcript || '').trim())) {
       phrasesSet.add(p.lesson.pro.phrase);
       phrasesSet.add(p.lesson.casual.phrase);
@@ -288,9 +289,13 @@ const NOT_BACKUP = 'That file is not an English Fluency backup.';
 
 export const DEFAULT_REMINDER: ReminderSettings = { enabled: false, time: '19:00', days: [1, 2, 3, 4, 5, 6, 0] };
 
-export function reminderFor(date: string, startDate?: string | null): { title: string; body: string } {
+export function reminderFor(
+  date: string,
+  startDate?: string | null,
+  track: TrackId = DEFAULT_TRACK,
+): { title: string; body: string } {
   const dayNum = startDate ? planDayFor(date, startDate) : 1;
-  const info = lessonForDay(dayNum);
+  const info = lessonForDay(dayNum, track);
   if (info.kind === 'review') {
     return {
       title: `English Fluency · Day ${info.dayNumber} Story Review`,
@@ -329,10 +334,12 @@ export function makeCalendar({
   startDate,
   reminder = DEFAULT_REMINDER,
   today,
+  track = DEFAULT_TRACK,
 }: {
   startDate?: string | null;
   reminder?: Partial<ReminderSettings>;
   today: string;
+  track?: TrackId;
 }): string {
   const base = ISO.test(startDate ?? '') ? (startDate as string) : today;
   return kitMakeCalendar({
@@ -344,13 +351,13 @@ export function makeCalendar({
     durationMin: 25,
     days: Array.isArray(reminder?.days) ? reminder.days : DEFAULT_REMINDER.days,
     weeks: WEEKS,
-    eventFor: firstIso => reminderFor(firstIso, base),
+    eventFor: firstIso => reminderFor(firstIso, base, track),
   });
 }
 
 /* ---------- Backup Sanitization ---------- */
 
-const KNOWN_PHRASES = new Set(ALL_LESSONS.flatMap(l => [l.pro.phrase, l.casual.phrase]));
+const KNOWN_PHRASES = new Set(ALL_TRACK_PHRASES);
 const CONF_IDS = new Set<string>(CONFIDENCE_LEVELS.map(c => c.id));
 const num = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : 0);
 
@@ -440,6 +447,7 @@ export function cleanSettings(raw: unknown): Partial<Settings> {
   if (!raw || typeof raw !== 'object') return {};
   const obj = raw as Record<string, unknown>;
   const out: Partial<Settings> = {};
+  if (isTrackId(obj['track'])) out.track = obj['track'];
   if (typeof obj['startDate'] === 'string' && ISO.test(obj['startDate'])) out.startDate = obj['startDate'];
   if (typeof obj['dailyGoal'] === 'number' && (DAILY_GOAL_OPTIONS as readonly number[]).includes(obj['dailyGoal'])) out.dailyGoal = obj['dailyGoal'];
   if (typeof obj['challengeSec'] === 'number' && (CHALLENGE_TIMERS as readonly number[]).includes(obj['challengeSec'])) out.challengeSec = obj['challengeSec'];

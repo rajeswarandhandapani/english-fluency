@@ -4,7 +4,7 @@ import { ConfirmDialogService } from '../../kit/confirm-dialog.service';
 import { downloadFile } from '../../kit/storage-utils';
 import { KIT_THEMES, ThemeService } from '../../kit/theme.service';
 import { ToastService } from '../../kit/toast.service';
-import { CHALLENGE_TIMERS, DAILY_GOAL_OPTIONS } from '../../core/data/plan';
+import { CHALLENGE_TIMERS, DAILY_GOAL_OPTIONS, TRACK_LIST, getTrack } from '../../core/data/plan';
 import {
   DEFAULT_REMINDER,
   isEmptyDay,
@@ -13,6 +13,7 @@ import {
   parseBackup,
   reminderFor,
 } from '../../core/logic/logic';
+import type { TrackId } from '../../core/models';
 import { FluencyStoreService, defaultSettings } from '../../core/services/fluency-store.service';
 import { SpeechService } from '../../core/services/speech.service';
 
@@ -35,6 +36,26 @@ const DAYS = [
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <h1 class="text-2xl font-bold tracking-tight">Data &amp; Settings</h1>
+
+    <section class="card bg-base-100 border border-base-300 shadow-xs">
+      <div class="card-body p-4 gap-3">
+        <h2 class="text-base font-bold">Learning Track</h2>
+        <label class="flex flex-col gap-1">
+          <span class="text-sm opacity-75">Curriculum focus</span>
+          <select
+            class="select select-bordered w-full"
+            aria-label="Learning track"
+            [value]="store.activeTrack().id"
+            (change)="onTrackChange($event)"
+          >
+            @for (t of tracks; track t.id) {
+              <option [value]="t.id">{{ t.name }}</option>
+            }
+          </select>
+        </label>
+        <p class="text-xs opacity-75">{{ store.activeTrack().tagline }}</p>
+      </div>
+    </section>
 
     <section class="card bg-base-100 border border-base-300 shadow-xs">
       <div class="card-body p-4 gap-3">
@@ -243,6 +264,7 @@ export class DataPageComponent {
   private readonly confirmDlg = inject(ConfirmDialogService);
   private readonly router = inject(Router);
 
+  readonly tracks = TRACK_LIST;
   readonly themes = KIT_THEMES;
   readonly goalOptions = DAILY_GOAL_OPTIONS;
   readonly timerOptions = CHALLENGE_TIMERS;
@@ -266,6 +288,13 @@ export class DataPageComponent {
     return this.store.settings().reminder.days.includes(dayNum);
   }
 
+  async onTrackChange(event: Event): Promise<void> {
+    const id = (event.target as HTMLSelectElement).value as TrackId;
+    const cfg = getTrack(id);
+    await this.store.updateSettings({ track: cfg.id });
+    this.toast.show(`Switched to ${cfg.shortName} track.`);
+  }
+
   onThemeChange(event: Event): void {
     this.themeSvc.setTheme((event.target as HTMLSelectElement).value);
   }
@@ -281,7 +310,7 @@ export class DataPageComponent {
       this.toast.show('Speech synthesis is unavailable in this browser.');
       return;
     }
-    this.speech.speak('Let\'s do a quick sanity check so we stay on the same page.', {
+    this.speech.speak(this.store.activeTrack().voiceSampleText, {
       voiceName: s.voiceName,
       rate: s.rate || 1.0,
     });
@@ -328,13 +357,19 @@ export class DataPageComponent {
   }
 
   testReminder(): void {
-    const info = reminderFor(this.store.today(), this.store.settings().startDate);
+    const s = this.store.settings();
+    const info = reminderFor(this.store.today(), s.startDate, s.track);
     this.toast.show(info.title);
   }
 
   exportIcs(): void {
     const s = this.store.settings();
-    const ics = makeCalendar({ startDate: s.startDate, reminder: s.reminder, today: this.store.today() });
+    const ics = makeCalendar({
+      startDate: s.startDate,
+      reminder: s.reminder,
+      today: this.store.today(),
+      track: s.track,
+    });
     downloadFile('english-fluency-reminders.ics', ics, 'text/calendar');
     this.toast.show('Downloaded calendar reminders (.ics).');
   }

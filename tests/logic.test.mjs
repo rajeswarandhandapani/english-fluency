@@ -1,7 +1,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  ALL_LESSONS, CLARITY_DRILLS, PHASES, TAMIL_US_SWAPS, TOTAL_DAYS, WEEKS, lessonForDay, phaseOf, youglishUrl,
+  ALL_LESSONS, CLARITY_DRILLS, PHASES, TAMIL_US_SWAPS, TOTAL_DAYS, TRACKS, WEEKS, getTrack, lessonForDay, phaseOf, youglishUrl,
 } from '../src/app/core/data/plan.ts';
 import {
   STEPS, REVIEW_STEPS, addDays, compareDictation, dayKindFor, dayNumberFor, daysBetween,
@@ -241,5 +241,117 @@ describe('reminders, calendar export, and backups', () => {
 
     assert.throws(() => parseBackup('{"app":"other"}'), /not an English Fluency backup/);
     assert.throws(() => parseBackup('not json'), /not an English Fluency backup/);
+  });
+});
+
+describe('Everyday Foundations (Homemaker / Home & Family) track', () => {
+  it('has 72 unique practice lessons, 144 unique phrases, 28 foundational swaps, 4 drills, and 12 review days', () => {
+    const home = getTrack('everyday-home');
+    assert.equal(home.id, 'everyday-home');
+    assert.equal(home.lessons.length, 72);
+    assert.equal(home.swaps.length, 28);
+    assert.equal(home.drills.length, 4);
+    assert.equal(home.frameworks.length, 4);
+    assert.equal(home.phases.length, 3);
+    assert.equal(home.defaultRate, 0.85);
+    assert.equal(home.defaultChallengeSec, 60);
+
+    const swapIds = new Set(home.swaps.map(s => s.id));
+    const drillIds = new Set(home.drills.map(d => d.id));
+    const proSet = new Set();
+    const casSet = new Set();
+
+    for (const lesson of home.lessons) {
+      assert.ok(!proSet.has(lesson.pro.phrase), `duplicate home pro phrase: ${lesson.pro.phrase}`);
+      assert.ok(!casSet.has(lesson.casual.phrase), `duplicate home casual phrase: ${lesson.casual.phrase}`);
+      assert.ok(!casSet.has(lesson.pro.phrase), `overlap home phrase: ${lesson.pro.phrase}`);
+      proSet.add(lesson.pro.phrase);
+      casSet.add(lesson.casual.phrase);
+
+      assert.equal(lesson.pro.sentences.length, 4, `${lesson.id} pro sentences`);
+      assert.equal(lesson.casual.sentences.length, 4, `${lesson.id} casual sentences`);
+      assert.equal(lesson.dictation.length, 2, `${lesson.id} dictation`);
+      assert.equal(lesson.stories.length, 2, `${lesson.id} stories`);
+      assert.equal(lesson.dialogue.turns.length, 6, `${lesson.id} dialogue turns`);
+      assert.ok(lesson.dialogue.turns.some(t => t.speaker === 'You'), `${lesson.id} missing You turn`);
+      assert.ok(swapIds.has(lesson.swapId), `${lesson.id} invalid swapId: ${lesson.swapId}`);
+      assert.ok(drillIds.has(lesson.drillId), `${lesson.id} invalid drillId: ${lesson.drillId}`);
+    }
+
+    assert.equal(proSet.size, 72);
+    assert.equal(casSet.size, 72);
+
+    const day1 = lessonForDay(1, 'everyday-home');
+    assert.equal(day1.kind, 'practice');
+    assert.equal(day1.lesson.pro.phrase, 'last year');
+    assert.equal(day1.lesson.swapId, 'before-year');
+
+    const day7 = lessonForDay(7, 'everyday-home');
+    assert.equal(day7.kind, 'review');
+    assert.equal(day7.lessons.length, 6);
+    assert.equal(day7.prompts.length, 3);
+    assert.equal(TRACKS['everyday-home'].lessons.length, 72);
+  });
+
+  it('catches foundational Tamil-to-US grammar/time habits like "before year" and generates homemaker AI coach prompt', () => {
+    const sample = 'Before year we shifted to a new house, and before two days I did not went to the store because I am having fever. Next to next week my cousin brother is visiting. I am living here since 3 years. After going to home, I told to him to keep the milk in the fridge and off the light, which is more better. I took head bath and took lunch, my son is giving a test, we are out of station, what is your good name?';
+    const res = analyzeTranscript(sample, {
+      durationSec: 40,
+      targets: ['last year', 'a couple of days ago'],
+    });
+    const ids = new Set(res.flags.map(f => f.id));
+    assert.ok(ids.has('before-year'));
+    assert.ok(ids.has('next-to-next'));
+    assert.ok(ids.has('didnt-past'));
+    assert.ok(ids.has('since-duration'));
+    assert.ok(ids.has('going-to-home'));
+    assert.ok(ids.has('tell-to'));
+    assert.ok(ids.has('more-better'));
+    assert.ok(ids.has('keep-put'));
+    assert.ok(ids.has('off-on-light'));
+    assert.ok(ids.has('head-bath-take-food'));
+    assert.ok(ids.has('stative-ing'));
+    assert.ok(ids.has('out-of-station'));
+    assert.ok(ids.has('shift-house'));
+    assert.ok(ids.has('give-an-exam'));
+    assert.ok(ids.has('cousin-brother'));
+    assert.ok(ids.has('good-name'));
+
+    const prompt = buildAiCoachPrompt({
+      dayNumber: 1,
+      topic: 'Talking About Past Time Clearly',
+      proPhrase: 'last year',
+      casualPhrase: 'a couple of days ago',
+      challengeTitle: '1-Minute Past-Time Story',
+      transcript: sample,
+      flags: res.flags,
+      track: 'everyday-home',
+    });
+    assert.match(prompt, /homemaker living in the US/i);
+    assert.match(prompt, /before year/);
+    assert.doesNotMatch(prompt, /senior IT engineer/i);
+  });
+
+  it('supports track-aware reminders, calendar export, totals, and backup round-trip', () => {
+    const remInfo = reminderFor('2026-11-16', '2026-11-16', 'everyday-home');
+    assert.match(remInfo.title, /Day 1: last year \+ a couple of days ago/);
+
+    const ics = makeCalendar({
+      startDate: '2026-11-16',
+      reminder: { enabled: true, time: '10:00', days: [1, 3, 5] },
+      today: '2026-11-16',
+      track: 'everyday-home',
+    });
+    assert.match(ics, /last year/);
+
+    const json = makeBackup(
+      [{ date: '2026-11-16', mastered: ['last year', 'turn off'], minutes: 20 }],
+      { track: 'everyday-home', startDate: '2026-11-16', dailyGoal: 20, challengeSec: 60, rate: 0.85, beep: true },
+      '2026-11-16T12:00:00Z',
+    );
+    const parsed = parseBackup(json);
+    assert.equal(parsed.settings.track, 'everyday-home');
+    assert.equal(parsed.settings.challengeSec, 60);
+    assert.deepEqual(parsed.days[0].mastered, ['last year', 'turn off']);
   });
 });

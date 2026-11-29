@@ -220,6 +220,24 @@ async function noOverflow(page, label) {
   assert.ok(await page.getByText('Weekly Story Review · Week 1').isVisible());
   assert.equal(await page.getByRole('checkbox', { name: /^Feels natural:/ }).count(), 12);
 
+  // 12b. Switch to Everyday Foundations (Homemaker / Home & Family) track and verify UI + swaps
+  await nav(page, 'Data');
+  await page.getByRole('combobox', { name: 'Learning track' }).selectOption('everyday-home');
+  await page.locator('#toast', { hasText: 'Switched to Everyday Foundations track.' }).waitFor();
+
+  await nav(page, 'Reference');
+  await page.waitForFunction(() => document.querySelectorAll('[data-swap]').length === 28);
+  await page.getByRole('searchbox', { name: 'Search upgrades, idioms, or drills' }).fill('before year');
+  await page.waitForFunction(() => document.querySelectorAll('[data-swap]').length === 1);
+  await page.getByRole('searchbox', { name: 'Search upgrades, idioms, or drills' }).fill('');
+  await page.waitForFunction(() => document.querySelectorAll('[data-swap]').length === 28);
+  await noOverflow(page, 'Reference Everyday Foundations');
+
+  await nav(page, 'Today');
+  await page.getByRole('heading', { name: 'Today, Nov 22' }).waitFor();
+  assert.ok(await page.getByText('last year', { exact: true }).isVisible());
+  assert.ok(await page.getByText('a couple of days ago', { exact: true }).isVisible());
+
   // 13. Narrow phone viewport check (320px)
   await page.setViewportSize({ width: 320, height: 640 });
   await noOverflow(page, 'Today at 320px');
