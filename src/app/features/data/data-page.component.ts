@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 import { Router } from '@angular/router';
+import { CloudSyncCardComponent } from '../../kit/cloud-sync-card.component';
 import { ConfirmDialogService } from '../../kit/confirm-dialog.service';
 import { downloadFile } from '../../kit/storage-utils';
 import { KIT_THEMES, ThemeService } from '../../kit/theme.service';
@@ -34,8 +35,11 @@ const DAYS = [
   selector: 'ef-data-page',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [CloudSyncCardComponent],
   template: `
     <h1 class="text-2xl font-bold tracking-tight">Data &amp; Settings</h1>
+
+    <kit-cloud-sync-card />
 
     <section class="card bg-base-100 border border-base-300 shadow-xs">
       <div class="card-body p-4 gap-3">
@@ -211,7 +215,7 @@ const DAYS = [
       <div class="card-body p-4 gap-3">
         <h2 class="text-base font-bold">Local Voice Recordings</h2>
         <p class="text-sm opacity-75">
-          {{ store.recMeta().length }} voice recording{{ store.recMeta().length === 1 ? '' : 's' }} saved on this device ({{ audioMb() }} MB). Audio stays strictly local and is not included in JSON backups.
+          {{ store.recMeta().length }} voice recording{{ store.recMeta().length === 1 ? '' : 's' }} saved on this device ({{ audioMb() }} MB). Audio stays strictly local and is not included in JSON backups or cloud sync.
         </p>
         <div>
           <button

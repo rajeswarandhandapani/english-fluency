@@ -8,7 +8,7 @@ import { AppShellComponent, type KitNavItem } from './kit/app-shell.component';
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [AppShellComponent, RouterOutlet],
   template: `
-    <kit-app-shell brand="English Fluency" [navItems]="navItems">
+    <kit-app-shell brand="English Fluency" [navItems]="navItems" [requireAuth]="true">
       <router-outlet />
     </kit-app-shell>
   `,

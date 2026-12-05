@@ -18,7 +18,11 @@
     "confirm-dialog.component.ts",
     "timer.service.ts",
     "timer-bar.component.ts",
-    "app-shell.component.ts"
+    "app-shell.component.ts",
+    "crypto.ts",
+    "cloud-sync.ts",
+    "cloud-sync.service.ts",
+    "cloud-sync-card.component.ts"
   ],
-  "syncedAt": "2026-11-22"
+  "syncedAt": "2026-12-05"
 }

@@ -9,6 +9,7 @@ import { provideRouter, withHashLocation, withInMemoryScrolling } from '@angular
 import { provideServiceWorker } from '@angular/service-worker';
 import { routes } from './app.routes';
 import { FluencyStoreService } from './core/services/fluency-store.service';
+import { FluencySyncService } from './core/services/fluency-sync.service';
 import { ReminderService } from './core/services/reminder.service';
 import { ThemeService } from './kit/theme.service';
 
@@ -27,8 +28,10 @@ export const appConfig: ApplicationConfig = {
     provideAppInitializer(async () => {
       inject(ThemeService);
       const store = inject(FluencyStoreService);
+      const sync = inject(FluencySyncService);
       const reminder = inject(ReminderService);
       await store.init();
+      sync.start();
       reminder.start();
     }),
   ],

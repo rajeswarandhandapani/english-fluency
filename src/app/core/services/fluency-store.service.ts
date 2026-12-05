@@ -13,6 +13,12 @@ import type {
   Settings,
   StepId,
 } from '../models';
+import type { FluencySyncLedger } from '../logic/sync-merge';
+
+export type FluencyStoreMutation =
+  | { kind: 'days'; upserted: string[]; deleted: string[] }
+  | { kind: 'settings' }
+  | { kind: 'replaceAll'; prevDates: string[]; nextDates: string[] };
 
 export const defaultSettings = (): Settings => ({
   track: DEFAULT_TRACK,
@@ -57,8 +63,13 @@ export class FluencyStoreService {
   private openStepsMap: Record<string, Record<string, boolean>> = {};
   private recLoading: Record<string, boolean> = {};
   private saveTimer: ReturnType<typeof setTimeout> | null = null;
+  private onMutation: ((mutation: FluencyStoreMutation) => void) | null = null;
   lastBackup: string | null = null;
   lastReminder: string | null = null;
+
+  setMutationListener(listener: (mutation: FluencyStoreMutation) => void): void {
+    this.onMutation = listener;
+  }
 
   constructor() {
     this.destroyRef.onDestroy(() => {
@@ -126,6 +137,18 @@ export class FluencyStoreService {
     return next;
   }
 
+  allDays(): Promise<DayLog[]> {
+    return this.db.getAll<DayLog>('days');
+  }
+
+  getKv<T>(key: string): Promise<T | undefined> {
+    return this.db.getKv<T>(key);
+  }
+
+  setKv<T>(key: string, value: T): Promise<void> {
+    return this.db.setKv(key, value);
+  }
+
   async saveDay(day: DayLog): Promise<void> {
     if (this.saveTimer) {
       clearTimeout(this.saveTimer);
@@ -133,8 +156,13 @@ export class FluencyStoreService {
     }
     requestPersist();
     try {
-      if (isEmptyDay(day)) await this.db.del('days', day.date);
-      else await this.db.put('days', day);
+      if (isEmptyDay(day)) {
+        await this.db.del('days', day.date);
+        this.onMutation?.({ kind: 'days', upserted: [], deleted: [day.date] });
+      } else {
+        await this.db.put('days', day);
+        this.onMutation?.({ kind: 'days', upserted: [day.date], deleted: [] });
+      }
     } catch {
       this.toast.show('Could not save on this device. Check available browser storage.');
     }
@@ -155,6 +183,7 @@ export class FluencyStoreService {
       this.refCategory.set('All');
     }
     await this.db.setKv('settings', next);
+    this.onMutation?.({ kind: 'settings' });
   }
 
   async refreshRecordingMeta(): Promise<void> {
@@ -227,6 +256,11 @@ export class FluencyStoreService {
   }
 
   async restoreBackup(daysList: DayLog[], nextSettings: Settings): Promise<void> {
+    if (this.saveTimer) {
+      clearTimeout(this.saveTimer);
+      this.saveTimer = null;
+    }
+    const prevDates = (await this.allDays()).map(d => d.date);
     await this.db.run(['days', 'kv'], 'readwrite', t => {
       const dayStore = t.objectStore('days');
       dayStore.clear();
@@ -237,15 +271,79 @@ export class FluencyStoreService {
     this.days.set(Object.fromEntries(daysList.map(d => [d.date, d])));
     this.openStepsMap = {};
     this.selectedDate.set(this.today());
+    this.onMutation?.({
+      kind: 'replaceAll',
+      prevDates,
+      nextDates: daysList.map(d => d.date),
+    });
+  }
+
+  async applySyncMerge(
+    daysList: DayLog[],
+    nextSettings: Settings,
+    ledger: FluencySyncLedger,
+  ): Promise<void> {
+    if (this.saveTimer) {
+      clearTimeout(this.saveTimer);
+      this.saveTimer = null;
+    }
+    requestPersist();
+    await this.db.run(['days', 'kv'], 'readwrite', t => {
+      const dayStore = t.objectStore('days');
+      dayStore.clear();
+      daysList.forEach(d => dayStore.put(d));
+      const kv = t.objectStore('kv');
+      kv.put(nextSettings, 'settings');
+      kv.put(ledger, 'syncLedger');
+    });
+  }
+
+  async reloadFromStore(): Promise<void> {
+    const prevTrack = this.settings().track;
+    const [savedDays, savedSettings] = await Promise.all([
+      this.db.getAll<DayLog>('days').catch(() => [] as DayLog[]),
+      this.db.getKv<Partial<Settings>>('settings').catch(() => null),
+    ]);
+    const dayMap: Record<string, DayLog> = {};
+    for (const d of savedDays || []) {
+      dayMap[d.date] = d;
+    }
+    this.days.set(dayMap);
+
+    const merged: Settings = { ...defaultSettings(), ...(savedSettings || {}) };
+    if (savedSettings?.reminder) {
+      merged.reminder = { ...DEFAULT_REMINDER, ...savedSettings.reminder };
+    }
+    this.settings.set(merged);
+    if (merged.track && merged.track !== prevTrack) {
+      this.refCategory.set('All');
+    }
   }
 
   async eraseAll(): Promise<void> {
+    await this.resetLocalData();
+  }
+
+  async clearLocalOnSignOut(): Promise<void> {
+    await this.resetLocalData();
+  }
+
+  private async resetLocalData(): Promise<void> {
+    if (this.saveTimer) {
+      clearTimeout(this.saveTimer);
+      this.saveTimer = null;
+    }
     await this.db.eraseAll();
     this.revokeAllAudioUrls();
     this.days.set({});
     this.settings.set(defaultSettings());
     this.openStepsMap = {};
     this.recMeta.set([]);
+    this.rolePlay.set(false);
+    this.refSearch.set('');
+    this.refCategory.set('All');
+    this.lastBackup = null;
+    this.lastReminder = null;
     this.selectedDate.set(this.today());
   }
 

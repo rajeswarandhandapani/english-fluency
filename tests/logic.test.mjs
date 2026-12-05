@@ -10,6 +10,10 @@ import {
   stepsDone, streaks, weekSummary,
 } from '../src/app/core/logic/logic.ts';
 import { analyzeTranscript, buildAiCoachPrompt, matchesTargetPhrase } from '../src/app/core/logic/analyzer.ts';
+import {
+  SETTINGS_CHUNK_ID, buildFluencyChunks, dayChunkId, emptyFluencySyncLedger,
+  mergeFluencyChunks, normalizeFluencySettings,
+} from '../src/app/core/logic/sync-merge.ts';
 
 describe('curriculum integrity (12 weeks / 84 days)', () => {
   it('has 72 unique practice lessons across 3 phases and 12 weekly review days', () => {
@@ -353,5 +357,126 @@ describe('Everyday Foundations (Homemaker / Home & Family) track', () => {
     assert.equal(parsed.settings.track, 'everyday-home');
     assert.equal(parsed.settings.challengeSec, 60);
     assert.deepEqual(parsed.days[0].mastered, ['last year', 'turn off']);
+  });
+});
+
+describe('cloud sync chunking and merge', () => {
+  it('builds monthly days-YYYY-MM + settings chunks, strips hasRecording, and skips recording-only days', () => {
+    const ledger = emptyFluencySyncLedger();
+    ledger.days['2026-11-16'] = 100;
+    ledger.days['2026-11-17'] = 150;
+    ledger.settingsUpdatedAt = 200;
+
+    const chunks = buildFluencyChunks({
+      days: [
+        { date: '2026-11-16', steps: { listen: true }, hasRecording: true, transcript: 'ran a sanity check' },
+        { date: '2026-11-17', hasRecording: true },
+      ],
+      settings: normalizeFluencySettings({ startDate: '2026-11-16', track: 'it-pro', dailyGoal: 25 }),
+      ledger,
+      uiPrefs: { theme: 'corporate' },
+    });
+
+    assert.equal(dayChunkId('2026-11-16'), 'days-2026-11');
+    assert.equal(dayChunkId('bad-date'), 'days-other');
+
+    const novChunk = chunks.find(c => c.chunkId === 'days-2026-11');
+    assert.ok(novChunk);
+    assert.equal(novChunk.data.records['2026-11-16'].item.hasRecording, undefined);
+    assert.equal(novChunk.data.records['2026-11-16'].item.transcript, 'ran a sanity check');
+    assert.equal(novChunk.data.records['2026-11-17'], undefined, 'recording-only day skipped from cloud');
+
+    const settingsChunk = chunks.find(c => c.chunkId === SETTINGS_CHUNK_ID);
+    assert.ok(settingsChunk);
+    assert.equal(settingsChunk.data.uiPrefs.theme, 'corporate');
+  });
+
+  it('merges days via LWW, preserves local hasRecording, reports local wins, and applies tombstones', () => {
+    const ledger = emptyFluencySyncLedger();
+    ledger.days['2026-11-16'] = 100;
+    ledger.days['2026-11-17'] = 500;
+    ledger.days['2026-11-18'] = 200;
+
+    const merged = mergeFluencyChunks(
+      {
+        days: [
+          { date: '2026-11-16', steps: { listen: true }, hasRecording: true, win: 'local' },
+          { date: '2026-11-17', steps: { listen: true, shadow: true }, win: 'newer-local' },
+          { date: '2026-11-18', steps: { listen: true } },
+        ],
+        settings: normalizeFluencySettings({ startDate: '2026-11-16' }),
+        ledger,
+      },
+      [
+        {
+          chunkId: 'days-2026-11',
+          updatedAt: 999,
+          deleted: false,
+          data: {
+            v: 1,
+            kind: 'days',
+            records: {
+              '2026-11-16': {
+                _updatedAt: 300,
+                item: { date: '2026-11-16', steps: { listen: true, shadow: true }, win: 'remote', hasRecording: true },
+              },
+              '2026-11-17': {
+                _updatedAt: 200,
+                item: { date: '2026-11-17', steps: { listen: true }, win: 'older-remote' },
+              },
+              '2026-11-18': {
+                _updatedAt: 400,
+                _deleted: true,
+              },
+            },
+          },
+        },
+      ],
+    );
+
+    assert.equal(merged.changed, true);
+    assert.deepEqual(merged.localWinsChunks, ['days-2026-11']);
+
+    const byDate = Object.fromEntries(merged.days.map(d => [d.date, d]));
+    assert.equal(byDate['2026-11-16'].win, 'remote');
+    assert.equal(byDate['2026-11-16'].hasRecording, true, 'local hasRecording preserved when remote day wins');
+    assert.equal(byDate['2026-11-17'].win, 'newer-local');
+    assert.equal(byDate['2026-11-17'].hasRecording, undefined);
+    assert.equal(byDate['2026-11-18'], undefined);
+    assert.equal(merged.ledger.deletedDays['2026-11-18'], 400);
+  });
+
+  it('merges settings and uiPrefs.theme via LWW', () => {
+    const ledger = emptyFluencySyncLedger();
+    ledger.settingsUpdatedAt = 100;
+
+    const res = mergeFluencyChunks(
+      {
+        days: [],
+        settings: normalizeFluencySettings({ track: 'it-pro', dailyGoal: 25 }),
+        ledger,
+      },
+      [
+        {
+          chunkId: SETTINGS_CHUNK_ID,
+          updatedAt: 500,
+          deleted: false,
+          data: {
+            v: 1,
+            kind: 'settings',
+            _updatedAt: 300,
+            value: { track: 'everyday-home', dailyGoal: 30, challengeSec: 60 },
+            uiPrefs: { theme: 'corporate' },
+          },
+        },
+      ],
+    );
+
+    assert.equal(res.changed, true);
+    assert.equal(res.settings.track, 'everyday-home');
+    assert.equal(res.settings.dailyGoal, 30);
+    assert.equal(res.settings.challengeSec, 60);
+    assert.equal(res.uiPrefs?.theme, 'corporate');
+    assert.equal(res.ledger.settingsUpdatedAt, 300);
   });
 });
