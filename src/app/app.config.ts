@@ -30,8 +30,8 @@ export const appConfig: ApplicationConfig = {
       const store = inject(FluencyStoreService);
       const sync = inject(FluencySyncService);
       const reminder = inject(ReminderService);
+      await sync.start();
       await store.init();
-      sync.start();
       reminder.start();
     }),
   ],
