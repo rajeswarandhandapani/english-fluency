@@ -105,8 +105,16 @@ export class FluencySyncService {
     }
   }
 
-  private async loadSnapshot(): Promise<FluencySnapshot> {
-    await this.ledgerQueue;
+  private runSerialized<T>(work: () => Promise<T>): Promise<T> {
+    const next = this.ledgerQueue.then(work, work);
+    this.ledgerQueue = next.then(
+      () => undefined,
+      () => undefined,
+    );
+    return next;
+  }
+
+  private async readSnapshot(): Promise<FluencySnapshot> {
     const [days, rawSettings, rawLedger] = await Promise.all([
       this.store.allDays(),
       this.store.getKv<Settings>('settings'),
@@ -123,16 +131,20 @@ export class FluencySyncService {
   }
 
   private async exportChunks(chunkIds?: string[]): Promise<ExportedChunk[]> {
-    const snapshot = await this.loadSnapshot();
+    const snapshot = await this.runSerialized(() => this.readSnapshot());
     return buildFluencyChunks(snapshot, chunkIds);
   }
 
   private async mergeChunks(remoteChunks: PulledChunk[]): Promise<string[]> {
-    const snapshot = await this.loadSnapshot();
-    const res = mergeFluencyChunks(snapshot, remoteChunks);
-    if (res.changed || remoteChunks.length > 0) {
-      await this.store.applySyncMerge(res.days, res.settings, res.ledger);
-    }
+    if (remoteChunks.length === 0) return [];
+    const res = await this.runSerialized(async () => {
+      const snapshot = await this.readSnapshot();
+      const merged = mergeFluencyChunks(snapshot, remoteChunks);
+      if (merged.changed) {
+        await this.store.applySyncMerge(merged.days, merged.settings, merged.ledger);
+      }
+      return merged;
+    });
     if (res.changed) {
       if (res.uiPrefs?.theme) {
         this.themeSvc.setTheme(res.uiPrefs.theme, { silent: true });
