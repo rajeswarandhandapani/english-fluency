@@ -9,7 +9,7 @@ import { SpeechService } from '../../core/services/speech.service';
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'page-reading' },
   template: `
-    <h1 class="text-2xl font-bold tracking-tight">Reference</h1>
+    <h1 class="text-xl font-bold tracking-tight">Reference</h1>
 
     <section class="card bg-base-100 border border-base-300 shadow-xs">
       <div class="card-body p-4 gap-3">

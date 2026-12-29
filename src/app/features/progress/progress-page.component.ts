@@ -33,7 +33,7 @@ const STATUS_WORD: Record<DayStatus, string> = {
   host: { class: 'page-reading' },
   imports: [WeeklyBarsChartComponent, FluencyChartComponent],
   template: `
-    <h1 class="text-2xl font-bold tracking-tight">Progress</h1>
+    <h1 class="text-xl font-bold tracking-tight">Progress</h1>
 
     <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
       <div class="card bg-base-100 border border-base-300 shadow-xs">

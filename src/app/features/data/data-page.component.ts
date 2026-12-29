@@ -38,7 +38,7 @@ const DAYS = [
   host: { class: 'page-reading' },
   imports: [CloudSyncCardComponent],
   template: `
-    <h1 class="text-2xl font-bold tracking-tight">Settings</h1>
+    <h1 class="text-xl font-bold tracking-tight">Settings</h1>
 
     <kit-cloud-sync-card />
 

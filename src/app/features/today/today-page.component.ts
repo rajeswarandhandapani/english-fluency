@@ -44,7 +44,7 @@ import { WeekStripComponent } from './week-strip.component';
         </button>
 
         <div class="flex-1 min-w-0 text-center">
-          <h1 class="text-2xl leading-tight font-bold tracking-tight">{{ headingText() }}</h1>
+          <h1 class="text-xl leading-tight font-bold tracking-tight">{{ headingText() }}</h1>
           <p class="text-sm opacity-75">{{ subtitleText() }}</p>
           @if (date() !== store.today()) {
             <button

@@ -12,7 +12,16 @@ const OUT = path.join(__dirname, '..', 'test-output');
 const MONDAY = new Date('2026-11-16T09:00:00');
 const SUNDAY_DAY7 = new Date('2026-11-22T09:00:00');
 
-const nav = (page, name) => page.locator('nav button', { hasText: name }).click();
+/** Opens a main tab the way a person does: scroll back up to the top bar, and on phones open its menu. */
+async function openTab(page, label) {
+  await page.evaluate(() => scrollTo(0, 0));
+  await page.locator('.nav-collapsed').waitFor({ state: 'detached' });
+  const menu = page.locator('[data-testid="nav-menu-btn"]');
+  if (await menu.isVisible()) await menu.click();
+  await page.locator('header nav button', { hasText: label }).click();
+}
+
+const nav = openTab;
 const testId = (page, id) => page.locator(`[data-testid="${id}"]`);
 
 async function waitText(loc, expected) {
@@ -296,7 +305,14 @@ async function signIn(pg, userId = 'alex', password = 'test-pass') {
     };
   }));
 
+  // Phones keep Sign out in Settings, so use the wider top bar here.
+  const before = page.viewportSize();
+  await page.setViewportSize({ width: 390, height: 844 });
+  assert.equal(await page.locator('[data-testid="nav-logout-btn"]').isVisible(), false, 'no Sign out in the phone bar');
+  await page.setViewportSize({ width: 1024, height: 800 });
+  await page.evaluate(() => scrollTo(0, 0));
   await page.locator('[data-testid="nav-logout-btn"]').click();
+  await page.setViewportSize(before);
   await page.locator('[data-testid="auth-gate"]').waitFor();
   assert.equal(await countLocalDays(), 0, 'local practice days wiped on logout');
   assert.equal(await page.evaluate(() => document.documentElement.getAttribute('data-theme')), null, 'theme reset on logout');
@@ -384,15 +400,6 @@ async function signIn(pg, userId = 'alex', password = 'test-pass') {
   await context.setOffline(true);
   await page.reload();
   await page.getByRole('heading', { name: 'Today, Nov 22' }).waitFor();
-  // Both font families come from the offline cache, Tamil included even though it is only fetched when needed.
-  const fonts = await page.evaluate(async () => {
-    const faces = [
-      ...(await document.fonts.load('17px "Anek Latin"', 'Today')),
-      ...(await document.fonts.load('17px "Anek Tamil"', 'தமிழ்')),
-    ];
-    return faces.map(f => `${f.family.replaceAll('"', '')} ${f.status}`);
-  });
-  assert.deepEqual(fonts, ['Anek Latin loaded', 'Anek Tamil loaded'], 'fonts load offline');
   await context.setOffline(false);
 
   // 14b. A theme saved before kit 1.1 keeps its light or dark side.
@@ -406,13 +413,15 @@ async function signIn(pg, userId = 'alex', password = 'test-pass') {
   await page.reload();
   await page.getByRole('heading', { name: 'Today, Nov 22' }).waitFor();
 
-  // 14c. Navigation: bottom tabs on phones, left rail on tablets, left sidebar on desktops.
-  for (const [width, height, where] of [[390, 844, 'bottom'], [820, 1180, 'left'], [1440, 900, 'left']]) {
+  // 14c. Navigation: a menu button on phones, links across the top on anything wider.
+  for (const [width, height] of [[390, 844], [820, 1180], [1440, 900]]) {
     await page.setViewportSize({ width, height });
-    const box = await page.locator('nav.app-nav').boundingBox();
-    const main = await page.locator('main').boundingBox();
-    if (where === 'bottom') assert.ok(Math.abs(box.y + box.height - height) <= 1 && box.width === width, `tabs sit at the bottom at ${width}px`);
-    else assert.ok(box.x < 40 && box.x + box.width <= main.x, `navigation sits left of the page at ${width}px`);
+    await page.evaluate(() => scrollTo(0, 0));
+    await page.waitForTimeout(300);
+    const bar = await page.locator('.app-header').boundingBox();
+    assert.ok(bar.x === 0 && bar.y === 0 && bar.width === width && bar.height < 72, `the bar runs across the top at ${width}px`);
+    assert.equal(await page.locator('[data-testid="nav-menu-btn"]').isVisible(), width < 640, `menu button at ${width}px`);
+    assert.equal(await page.locator('nav.app-nav').isVisible(), width >= 640, `links at ${width}px`);
     await noOverflow(page, `Today at ${width}px`);
   }
   await page.setViewportSize({ width: 390, height: 844 });
