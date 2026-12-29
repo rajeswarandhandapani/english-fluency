@@ -36,7 +36,7 @@ import { WeekStripComponent } from './week-strip.component';
       <div class="flex items-center gap-2">
         <button
           type="button"
-          class="btn btn-outline btn-square text-2xl leading-none"
+          class="btn btn-ghost btn-square text-2xl leading-none"
           aria-label="Previous day"
           (click)="moveDay(-1)"
         >
@@ -59,7 +59,7 @@ import { WeekStripComponent } from './week-strip.component';
 
         <button
           type="button"
-          class="btn btn-outline btn-square text-2xl leading-none"
+          class="btn btn-ghost btn-square text-2xl leading-none"
           aria-label="Next day"
           [disabled]="date() >= store.today()"
           (click)="moveDay(1)"

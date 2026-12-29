@@ -21,7 +21,7 @@ const STATUS_WORD: Record<DayStatus, string> = {
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="flex flex-col gap-3">
-      <div class="grid grid-cols-7 gap-1.5 max-w-[440px] w-full mx-auto">
+      <div class="grid grid-cols-7 gap-2 max-w-[440px] w-full mx-auto">
         @for (item of cells(); track item.iso) {
           <div class="flex flex-col items-center gap-0.5">
             <span class="text-xs opacity-70">{{ item.topLabel }}</span>
