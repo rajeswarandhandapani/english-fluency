@@ -1,6 +1,11 @@
 /* App-specific layers on top of angular-pwa-kit Tailwind CSS v4 + DaisyUI v5 theme. */
 @import "./app/kit/theme.css";
 
+:root {
+  --app-accent: #7a3bbd;
+  --app-accent-dark: #9250dc;
+}
+
 .cell[data-s=review] {
   background: var(--color-primary);
   color: var(--color-primary-content);

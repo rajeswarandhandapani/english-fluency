@@ -12,7 +12,16 @@ const OUT = path.join(__dirname, '..', 'test-output');
 const MONDAY = new Date('2026-11-16T09:00:00');
 const SUNDAY_DAY7 = new Date('2026-11-22T09:00:00');
 
-const nav = (page, name) => page.locator('nav button', { hasText: name }).click();
+/** Opens a main tab the way a person does: scroll back up to the top bar, and on phones open its menu. */
+async function openTab(page, label) {
+  await page.evaluate(() => scrollTo(0, 0));
+  await page.locator('.nav-collapsed').waitFor({ state: 'detached' });
+  const menu = page.locator('[data-testid="nav-menu-btn"]');
+  if (await menu.isVisible()) await menu.click();
+  await page.locator('header nav button', { hasText: label }).click();
+}
+
+const nav = openTab;
 const testId = (page, id) => page.locator(`[data-testid="${id}"]`);
 
 async function waitText(loc, expected) {
@@ -274,10 +283,10 @@ async function signIn(pg, userId = 'alex', password = 'test-pass') {
   await noOverflow(page, 'Reference');
 
   // 11. Data view: theme switcher, settings, reminder, .ics, backup, erase, bad file rejection, restore
-  await nav(page, 'Data');
+  await nav(page, 'Settings');
   await noOverflow(page, 'Data');
-  await page.getByRole('combobox', { name: 'Theme' }).selectOption('corporate');
-  assert.equal(await page.evaluate(() => document.documentElement.getAttribute('data-theme')), 'corporate');
+  await page.getByRole('combobox', { name: 'Theme' }).selectOption('dark');
+  assert.equal(await page.evaluate(() => document.documentElement.getAttribute('data-theme')), 'dark');
   await page.clock.runFor(1500);
   const uploadedIds = cloud.putLog.flat().map(c => c.chunkId);
   assert.ok(uploadedIds.includes('settings'), 'settings + theme auto-synced to cloud');
@@ -296,7 +305,14 @@ async function signIn(pg, userId = 'alex', password = 'test-pass') {
     };
   }));
 
+  // Phones keep Sign out in Settings, so use the wider top bar here.
+  const before = page.viewportSize();
+  await page.setViewportSize({ width: 390, height: 844 });
+  assert.equal(await page.locator('[data-testid="nav-logout-btn"]').isVisible(), false, 'no Sign out in the phone bar');
+  await page.setViewportSize({ width: 1024, height: 800 });
+  await page.evaluate(() => scrollTo(0, 0));
   await page.locator('[data-testid="nav-logout-btn"]').click();
+  await page.setViewportSize(before);
   await page.locator('[data-testid="auth-gate"]').waitFor();
   assert.equal(await countLocalDays(), 0, 'local practice days wiped on logout');
   assert.equal(await page.evaluate(() => document.documentElement.getAttribute('data-theme')), null, 'theme reset on logout');
@@ -305,8 +321,8 @@ async function signIn(pg, userId = 'alex', password = 'test-pass') {
   await signIn(page, 'alex', 'test-pass');
   await page.getByRole('heading', { name: 'Today, Nov 16' }).waitFor();
   await waitText(testId(page, 'step-count'), '5 of 5 steps');
-  assert.equal(await page.evaluate(() => document.documentElement.getAttribute('data-theme')), 'corporate', 'theme restored from cloud');
-  await nav(page, 'Data');
+  assert.equal(await page.evaluate(() => document.documentElement.getAttribute('data-theme')), 'dark', 'theme restored from cloud');
+  await nav(page, 'Settings');
   await page.getByRole('combobox', { name: 'Theme' }).selectOption('system');
   assert.equal(await page.evaluate(() => document.documentElement.getAttribute('data-theme')), null);
   await page.clock.runFor(1200);
@@ -335,7 +351,7 @@ async function signIn(pg, userId = 'alex', password = 'test-pass') {
   await page.locator('dialog').getByRole('button', { name: 'Erase' }).click();
   await page.getByRole('heading', { name: 'Start your 12 weeks' }).waitFor();
 
-  await nav(page, 'Data');
+  await nav(page, 'Settings');
   await page.locator('input[type=file]').setInputFiles({ name: 'bad.json', mimeType: 'application/json', buffer: Buffer.from('{"app":"wrong"}') });
   await page.locator('#toast', { hasText: 'not an English Fluency backup' }).waitFor();
 
@@ -354,7 +370,7 @@ async function signIn(pg, userId = 'alex', password = 'test-pass') {
   assert.equal(await page.getByRole('checkbox', { name: /^Feels natural:/ }).count(), 12);
 
   // 12b. Switch to Everyday Foundations (Homemaker / Home & Family) track and verify UI + swaps
-  await nav(page, 'Data');
+  await nav(page, 'Settings');
   await page.getByRole('combobox', { name: 'Learning track' }).selectOption('everyday-home');
   await page.locator('#toast', { hasText: 'Switched to Everyday Foundations track.' }).waitFor();
 
@@ -385,6 +401,30 @@ async function signIn(pg, userId = 'alex', password = 'test-pass') {
   await page.reload();
   await page.getByRole('heading', { name: 'Today, Nov 22' }).waitFor();
   await context.setOffline(false);
+
+  // 14b. A theme saved before kit 1.1 keeps its light or dark side.
+  for (const [saved, expected] of [['corporate', 'light'], ['sunset', 'dark']]) {
+    await page.evaluate(id => localStorage.setItem('pwa-kit-theme', id), saved);
+    await page.reload();
+    await page.getByRole('heading', { name: 'Today, Nov 22' }).waitFor();
+    assert.equal(await page.evaluate(() => document.documentElement.getAttribute('data-theme')), expected, `${saved} becomes ${expected}`);
+  }
+  await page.evaluate(() => localStorage.removeItem('pwa-kit-theme'));
+  await page.reload();
+  await page.getByRole('heading', { name: 'Today, Nov 22' }).waitFor();
+
+  // 14c. Navigation: a menu button on phones, links across the top on anything wider.
+  for (const [width, height] of [[390, 844], [820, 1180], [1440, 900]]) {
+    await page.setViewportSize({ width, height });
+    await page.evaluate(() => scrollTo(0, 0));
+    await page.waitForTimeout(300);
+    const bar = await page.locator('.app-header').boundingBox();
+    assert.ok(bar.x === 0 && bar.y === 0 && bar.width === width && bar.height < 72, `the bar runs across the top at ${width}px`);
+    assert.equal(await page.locator('[data-testid="nav-menu-btn"]').isVisible(), width < 640, `menu button at ${width}px`);
+    assert.equal(await page.locator('nav.app-nav').isVisible(), width >= 640, `links at ${width}px`);
+    await noOverflow(page, `Today at ${width}px`);
+  }
+  await page.setViewportSize({ width: 390, height: 844 });
 
   await page.emulateMedia({ colorScheme: 'dark' });
   await page.screenshot({ path: path.join(OUT, 'today-dark.png'), fullPage: true });

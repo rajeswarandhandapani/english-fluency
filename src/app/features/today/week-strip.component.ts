@@ -46,7 +46,7 @@ const STATUS_WORD: Record<DayStatus, string> = {
         }
       </div>
 
-      <div class="grid grid-cols-2 max-[440px]:grid-cols-1 gap-2.5">
+      <div class="grid grid-cols-2 lg:grid-cols-1 gap-2.5">
         <div class="card bg-base-100 border border-base-300 shadow-xs">
           <div class="card-body p-3 gap-1">
             <span class="text-sm opacity-75">Minutes this week</span>

@@ -19,6 +19,7 @@ import { WeekStripComponent } from './week-strip.component';
   selector: 'ef-today-page',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
+  host: { class: 'page-cols' },
   imports: [
     SetupViewComponent,
     WeekStripComponent,
@@ -43,7 +44,7 @@ import { WeekStripComponent } from './week-strip.component';
         </button>
 
         <div class="flex-1 min-w-0 text-center">
-          <h1 class="text-xl font-bold tracking-tight">{{ headingText() }}</h1>
+          <h1 class="text-xl leading-tight font-bold tracking-tight">{{ headingText() }}</h1>
           <p class="text-sm opacity-75">{{ subtitleText() }}</p>
           @if (date() !== store.today()) {
             <button
@@ -67,23 +68,18 @@ import { WeekStripComponent } from './week-strip.component';
         </button>
       </div>
 
-      <ef-week-strip [date]="date()" />
+      <ef-week-strip class="page-side" [date]="date()" />
 
       @if (planInfo(); as info) {
         @if (info.kind === 'practice') {
-          <section class="card bg-base-100 border border-base-300 border-l-4 border-l-primary shadow-xs">
-            <div class="card-body p-4 gap-2">
-              <div class="flex items-center justify-between gap-2 flex-wrap">
-                <h2 class="text-base font-bold">{{ info.lesson.topic }}</h2>
-                <span class="badge badge-primary badge-soft font-semibold" data-testid="step-count">
-                  {{ practiceDoneCount() }} of 5 steps
-                </span>
-              </div>
-              <div class="flex flex-wrap gap-2">
-                <span class="badge badge-primary badge-soft font-semibold">{{ store.activeTrack().primaryCategory }}: {{ info.lesson.pro.phrase }}</span>
-                <span class="badge badge-secondary badge-soft font-semibold">{{ store.activeTrack().secondaryCategory }}: {{ info.lesson.casual.phrase }}</span>
-              </div>
-            </div>
+          <section class="lead-panel">
+            <h2 class="text-base font-semibold">{{ info.lesson.topic }}</h2>
+            <span class="lead-figure" data-testid="step-count">{{ practiceDoneCount() }} of 5 steps</span>
+            <progress class="progress h-2" [value]="practiceDoneCount()" max="5" aria-label="Steps done"></progress>
+            <p class="text-sm">
+              {{ store.activeTrack().primaryCategory }}: {{ info.lesson.pro.phrase }}<br />
+              {{ store.activeTrack().secondaryCategory }}: {{ info.lesson.casual.phrase }}
+            </p>
           </section>
 
           <ef-listen-step
@@ -210,21 +206,14 @@ import { WeekStripComponent } from './week-strip.component';
             </div>
           </details>
         } @else {
-          <section class="card bg-base-100 border border-base-300 border-l-4 border-l-primary shadow-xs">
-            <div class="card-body p-4 gap-2">
-              <div class="flex items-center justify-between gap-2 flex-wrap">
-                <span class="badge badge-primary badge-soft font-semibold">
-                  Weekly Story Review · Week {{ info.week }}
-                </span>
-                <span class="badge badge-primary badge-soft font-semibold" data-testid="step-count">
-                  {{ reviewDoneCount() }} of 4 steps
-                </span>
-              </div>
-              <h2 class="text-base font-bold">12-Phrase Integration &amp; Spontaneous Fluency</h2>
-              <p class="text-xs opacity-75">
-                Check off phrases that already feel natural, weave your week into one smooth story, and tackle three 60-second prompts.
-              </p>
-            </div>
+          <section class="lead-panel">
+            <p class="text-sm">Weekly Story Review · Week {{ info.week }}</p>
+            <h2 class="text-base font-semibold">12-Phrase Integration &amp; Spontaneous Fluency</h2>
+            <span class="lead-figure" data-testid="step-count">{{ reviewDoneCount() }} of 4 steps</span>
+            <progress class="progress h-2" [value]="reviewDoneCount()" max="4" aria-label="Steps done"></progress>
+            <p class="text-sm">
+              Check off phrases that already feel natural, weave your week into one smooth story, and tackle three 60-second prompts.
+            </p>
           </section>
 
           <details
