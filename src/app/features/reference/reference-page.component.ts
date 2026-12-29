@@ -7,6 +7,7 @@ import { SpeechService } from '../../core/services/speech.service';
   selector: 'ef-reference-page',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
+  host: { class: 'page-reading' },
   template: `
     <h1 class="text-2xl font-bold tracking-tight">Reference</h1>
 

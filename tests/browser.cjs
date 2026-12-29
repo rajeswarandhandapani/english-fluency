@@ -274,10 +274,10 @@ async function signIn(pg, userId = 'alex', password = 'test-pass') {
   await noOverflow(page, 'Reference');
 
   // 11. Data view: theme switcher, settings, reminder, .ics, backup, erase, bad file rejection, restore
-  await nav(page, 'Data');
+  await nav(page, 'Settings');
   await noOverflow(page, 'Data');
-  await page.getByRole('combobox', { name: 'Theme' }).selectOption('corporate');
-  assert.equal(await page.evaluate(() => document.documentElement.getAttribute('data-theme')), 'corporate');
+  await page.getByRole('combobox', { name: 'Theme' }).selectOption('dark');
+  assert.equal(await page.evaluate(() => document.documentElement.getAttribute('data-theme')), 'dark');
   await page.clock.runFor(1500);
   const uploadedIds = cloud.putLog.flat().map(c => c.chunkId);
   assert.ok(uploadedIds.includes('settings'), 'settings + theme auto-synced to cloud');
@@ -305,8 +305,8 @@ async function signIn(pg, userId = 'alex', password = 'test-pass') {
   await signIn(page, 'alex', 'test-pass');
   await page.getByRole('heading', { name: 'Today, Nov 16' }).waitFor();
   await waitText(testId(page, 'step-count'), '5 of 5 steps');
-  assert.equal(await page.evaluate(() => document.documentElement.getAttribute('data-theme')), 'corporate', 'theme restored from cloud');
-  await nav(page, 'Data');
+  assert.equal(await page.evaluate(() => document.documentElement.getAttribute('data-theme')), 'dark', 'theme restored from cloud');
+  await nav(page, 'Settings');
   await page.getByRole('combobox', { name: 'Theme' }).selectOption('system');
   assert.equal(await page.evaluate(() => document.documentElement.getAttribute('data-theme')), null);
   await page.clock.runFor(1200);
@@ -335,7 +335,7 @@ async function signIn(pg, userId = 'alex', password = 'test-pass') {
   await page.locator('dialog').getByRole('button', { name: 'Erase' }).click();
   await page.getByRole('heading', { name: 'Start your 12 weeks' }).waitFor();
 
-  await nav(page, 'Data');
+  await nav(page, 'Settings');
   await page.locator('input[type=file]').setInputFiles({ name: 'bad.json', mimeType: 'application/json', buffer: Buffer.from('{"app":"wrong"}') });
   await page.locator('#toast', { hasText: 'not an English Fluency backup' }).waitFor();
 
@@ -354,7 +354,7 @@ async function signIn(pg, userId = 'alex', password = 'test-pass') {
   assert.equal(await page.getByRole('checkbox', { name: /^Feels natural:/ }).count(), 12);
 
   // 12b. Switch to Everyday Foundations (Homemaker / Home & Family) track and verify UI + swaps
-  await nav(page, 'Data');
+  await nav(page, 'Settings');
   await page.getByRole('combobox', { name: 'Learning track' }).selectOption('everyday-home');
   await page.locator('#toast', { hasText: 'Switched to Everyday Foundations track.' }).waitFor();
 
@@ -384,7 +384,38 @@ async function signIn(pg, userId = 'alex', password = 'test-pass') {
   await context.setOffline(true);
   await page.reload();
   await page.getByRole('heading', { name: 'Today, Nov 22' }).waitFor();
+  // Both font families come from the offline cache, Tamil included even though it is only fetched when needed.
+  const fonts = await page.evaluate(async () => {
+    const faces = [
+      ...(await document.fonts.load('17px "Anek Latin"', 'Today')),
+      ...(await document.fonts.load('17px "Anek Tamil"', 'தமிழ்')),
+    ];
+    return faces.map(f => `${f.family.replaceAll('"', '')} ${f.status}`);
+  });
+  assert.deepEqual(fonts, ['Anek Latin loaded', 'Anek Tamil loaded'], 'fonts load offline');
   await context.setOffline(false);
+
+  // 14b. A theme saved before kit 1.1 keeps its light or dark side.
+  for (const [saved, expected] of [['corporate', 'light'], ['sunset', 'dark']]) {
+    await page.evaluate(id => localStorage.setItem('pwa-kit-theme', id), saved);
+    await page.reload();
+    await page.getByRole('heading', { name: 'Today, Nov 22' }).waitFor();
+    assert.equal(await page.evaluate(() => document.documentElement.getAttribute('data-theme')), expected, `${saved} becomes ${expected}`);
+  }
+  await page.evaluate(() => localStorage.removeItem('pwa-kit-theme'));
+  await page.reload();
+  await page.getByRole('heading', { name: 'Today, Nov 22' }).waitFor();
+
+  // 14c. Navigation: bottom tabs on phones, left rail on tablets, left sidebar on desktops.
+  for (const [width, height, where] of [[390, 844, 'bottom'], [820, 1180, 'left'], [1440, 900, 'left']]) {
+    await page.setViewportSize({ width, height });
+    const box = await page.locator('nav.app-nav').boundingBox();
+    const main = await page.locator('main').boundingBox();
+    if (where === 'bottom') assert.ok(Math.abs(box.y + box.height - height) <= 1 && box.width === width, `tabs sit at the bottom at ${width}px`);
+    else assert.ok(box.x < 40 && box.x + box.width <= main.x, `navigation sits left of the page at ${width}px`);
+    await noOverflow(page, `Today at ${width}px`);
+  }
+  await page.setViewportSize({ width: 390, height: 844 });
 
   await page.emulateMedia({ colorScheme: 'dark' });
   await page.screenshot({ path: path.join(OUT, 'today-dark.png'), fullPage: true });

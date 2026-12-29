@@ -30,11 +30,12 @@ const STATUS_WORD: Record<DayStatus, string> = {
   selector: 'ef-progress-page',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
+  host: { class: 'page-reading' },
   imports: [WeeklyBarsChartComponent, FluencyChartComponent],
   template: `
     <h1 class="text-2xl font-bold tracking-tight">Progress</h1>
 
-    <div class="grid grid-cols-2 max-[440px]:grid-cols-1 gap-2.5">
+    <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
       <div class="card bg-base-100 border border-base-300 shadow-xs">
         <div class="card-body p-3 gap-0.5">
           <span class="text-sm opacity-75">Practice sessions</span>

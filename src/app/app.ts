@@ -15,9 +15,9 @@ import { AppShellComponent, type KitNavItem } from './kit/app-shell.component';
 })
 export class App {
   readonly navItems: KitNavItem[] = [
-    { label: 'Today', path: '/', exact: true },
-    { label: 'Progress', path: '/progress' },
-    { label: 'Reference', path: '/reference' },
-    { label: 'Data', path: '/data' },
+    { label: 'Today', path: '/', icon: 'today', exact: true },
+    { label: 'Progress', path: '/progress', icon: 'progress' },
+    { label: 'Reference', path: '/reference', icon: 'book' },
+    { label: 'Settings', path: '/data', icon: 'settings' },
   ];
 }
